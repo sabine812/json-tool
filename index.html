@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>JSON 格式化工具</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0d1117;
+    --surface: #161b22;
+    --border: #30363d;
+    --text: #c9d1d9;
+    --text-secondary: #8b949e;
+    --accent: #58a6ff;
+    --accent-hover: #79c0ff;
+    --green: #3fb950;
+    --red: #f85149;
+    --yellow: #d2991d;
+    --purple: #a371f7;
+	--radius: 8px;
+  }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ---- Header ---- */
+  header {
+    padding: 16px 24px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  header h1 {
+    font-size: 18px;
+    font-weight: 600;
+    letter-spacing: -0.3px;
+  }
+  header .badge {
+    font-size: 12px;
+    color: var(--text-secondary);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: 4px 10px;
+    border-radius: 20px;
+  }
+
+  /* ---- Toolbar ---- */
+  .toolbar {
+    display: flex;
+    gap: 8px;
+    padding: 12px 24px;
+    flex-wrap: wrap;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+  }
+  .toolbar button {
+    padding: 7px 16px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    font-size: 13px;
+    cursor: pointer;
+    transition: all 0.15s;
+    white-space: nowrap;
+  }
+  .toolbar button:hover { border-color: var(--accent); color: var(--accent-hover); }
+  .toolbar button.primary {
+    background: #1f6feb;
+    border-color: #1f6feb;
+    color: #fff;
+  }
+  .toolbar button.primary:hover { background: #388bfd; }
+  .toolbar button.green { background: #238636; border-color: #238636; color: #fff; }
+  .toolbar button.green:hover { background: #2ea043; }
+  .spacer { flex: 1; }
+
+  /* ---- Main ---- */
+  main {
+    flex: 1;
+    display: flex;
+    gap: 0;
+    min-height: 0;
+  }
+
+  .pane {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .pane:first-child { border-right: 1px solid var(--border); }
+
+  .pane-header {
+    padding: 8px 16px;
+    font-size: 12px;
+    color: var(--text-secondary);
+    font-weight: 500;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .pane-header .count {
+    margin-left: auto;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .editor-wrap {
+    flex: 1;
+    position: relative;
+    overflow: hidden;
+  }
+  textarea, .output {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    resize: none;
+    border: none;
+    outline: none;
+    padding: 16px;
+    font-family: 'JetBrains Mono', 'Fira Code', 'Cascadia Code', Consolas, monospace;
+    font-size: 13.5px;
+    line-height: 1.6;
+    tab-size: 2;
+    overflow: auto;
+    white-space: pre-wrap;
+    word-break: break-all;
+  }
+  textarea {
+    background: var(--bg);
+    color: var(--text);
+  }
+  textarea::placeholder { color: var(--text-secondary); opacity: 0.5; }
+  .output {
+    background: var(--bg);
+    color: var(--text);
+    white-space: pre-wrap;
+    user-select: text;
+  }
+
+  /* Syntax highlight spans */
+  .output .key   { color: #79c0ff; }
+  .output .str   { color: #a5d6ff; }
+  .output .num   { color: #79c0ff; }
+  .output .bool  { color: #ff7b72; }
+  .output .null  { color: #8b949e; }
+  .output .brac  { color: #c9d1d9; }
+  .output .colon { color: #c9d1d9; }
+
+  /* ---- Error overlay ---- */
+  .error-toast {
+    position: fixed;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: #da3633;
+    color: #fff;
+    padding: 10px 20px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-family: monospace;
+    z-index: 100;
+    display: none;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+  }
+  .error-toast.show { display: block; animation: fadeIn 0.2s ease; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateX(-50%) translateY(8px); } to { opacity: 1; transform: translateX(-50%) translateY(0); } }
+
+  /* ---- Footer/stats ---- */
+  footer {
+    padding: 6px 16px;
+    font-size: 11px;
+    color: var(--text-secondary);
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+    display: flex;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+
+  /* ---- Donate ---- */
+  .donate {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 20px;
+    padding: 20px 24px;
+    border-top: 1px solid var(--border);
+  }
+  .donate-text {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+  }
+  .donate-title {
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--text);
+  }
+  .donate-sub {
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+  .donate-qr {
+    border-radius: 8px;
+    border: 2px solid var(--border);
+  }
+
+  /* ---- Responsive ---- */
+  @media (max-width: 700px) {
+    main { flex-direction: column; }
+    .pane:first-child { border-right: none; border-bottom: 1px solid var(--border); }
+    .pane { min-height: 300px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>JSON 格式化工具</h1>
+  <span class="badge">格式化 · 压缩 · 校验</span>
+</header>
+
+<div class="toolbar">
+  <button class="primary" onclick="format()">格式化</button>
+  <button onclick="minify()">压缩</button>
+  <button onclick="validateJSON()">校验</button>
+  <button class="green" onclick="copyResult()">复制结果</button>
+  <button onclick="downloadJSON()">下载</button>
+  <span class="spacer"></span>
+  <button onclick="loadSample()">加载示例</button>
+  <button onclick="clearAll()">清空</button>
+</div>
+
+<main>
+  <div class="pane">
+    <div class="pane-header">
+      输入 JSON
+      <span class="count" id="input-count">0 字符</span>
+    </div>
+    <div class="editor-wrap">
+      <textarea id="input" placeholder="在此粘贴 JSON…" oninput="updateInputCount()"></textarea>
+    </div>
+  </div>
+
+  <div class="pane">
+    <div class="pane-header">
+      结果
+      <span class="count" id="output-count">0 字符</span>
+    </div>
+    <div class="editor-wrap">
+      <div class="output" id="output"></div>
+    </div>
+  </div>
+</main>
+
+<div class="donate">
+  <div class="donate-text">
+    <span class="donate-title">觉得好用？</span>
+    <span class="donate-sub">扫码请作者喝杯咖啡 ☕</span>
+  </div>
+  <img class="donate-qr" src="微信收钱码.jpg" alt="微信收款码" width="140" height="140">
+</div>
+
+<footer>
+  <span id="stat-format">等待输入</span>
+</footer>
+
+<div class="error-toast" id="error-toast"></div>
+
+<script>
+const input  = document.getElementById('input');
+const output = document.getElementById('output');
+const toast  = document.getElementById('error-toast');
+const footer = document.getElementById('stat-format');
+
+/* ---- Syntax highlight ---- */
+function highlight(json) {
+  return json
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(
+      /("(?:\\.|[^"\\])*?")(\s*)(:)/g,
+      '<span class="key">$1</span>$2<span class="colon">$3</span>'
+    )
+    .replace(
+      /("(?:\\.|[^"\\])*?")|(-?\b\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b)|(\btrue\b|\bfalse\b)|(\bnull\b)/g,
+      (m, str, num, bool, nul) => {
+        if (str)  return '<span class="str">'  + str  + '</span>';
+        if (num)  return '<span class="num">'  + num  + '</span>';
+        if (bool) return '<span class="bool">' + bool + '</span>';
+        if (nul)  return '<span class="null">' + nul  + '</span>';
+        return m;
+      }
+    );
+}
+
+function showError(msg) {
+  toast.textContent = msg;
+  toast.classList.add('show');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => toast.classList.remove('show'), 3500);
+}
+
+function setOutput(text) {
+  output.innerHTML = text;
+  document.getElementById('output-count').textContent = text.length.toLocaleString() + ' 字符';
+}
+
+function updateInputCount() {
+  document.getElementById('input-count').textContent = input.value.length.toLocaleString() + ' 字符';
+}
+
+/* ---- Core functions ---- */
+
+function format() {
+  try {
+    const obj = JSON.parse(input.value);
+    const pretty = JSON.stringify(obj, null, 2);
+    setOutput(highlight(pretty));
+    const pct = input.value.length ? ((pretty.length / input.value.length - 1) * 100).toFixed(1) : 0;
+    footer.innerHTML = '✓ 格式有效 ｜ 原始 ' + input.value.length.toLocaleString() + ' 字符 → 格式化后 ' + pretty.length.toLocaleString() + ' 字符 ｜ 键数量：' + countKeys(obj);
+    toast.classList.remove('show');
+  } catch (e) {
+    const msg = e.message;
+    // Extract position info
+    const posMatch = msg.match(/position\s+(\d+)/);
+    let detail = msg;
+    if (posMatch) {
+      const pos = parseInt(posMatch[1]);
+      const line = input.value.substring(0, pos).split('\n').length;
+      detail = msg + '（第 ' + line + ' 行附近）';
+    }
+    showError(detail);
+    footer.innerHTML = '✗ ' + msg;
+  }
+}
+
+function minify() {
+  try {
+    const obj = JSON.parse(input.value);
+    const mini = JSON.stringify(obj);
+    setOutput(highlight(mini));
+    const pct = input.value.length ? ((1 - mini.length / input.value.length) * 100).toFixed(1) : 0;
+    footer.innerHTML = '✓ 压缩完成 ｜ ' + input.value.length.toLocaleString() + ' → ' + mini.length.toLocaleString() + ' 字符（节省 ' + pct + '%）';
+    toast.classList.remove('show');
+  } catch (e) {
+    showError(e.message);
+    footer.innerHTML = '✗ ' + e.message;
+  }
+}
+
+function validateJSON() {
+  try {
+    const obj = JSON.parse(input.value);
+    showError('');
+    toast.classList.remove('show');
+    footer.innerHTML = '✓ JSON 有效 ｜ 类型：' + (Array.isArray(obj) ? '数组' : typeof obj === 'object' && obj !== null ? '对象' : typeof obj) + ' ｜ 键数量：' + countKeys(obj) + ' ｜ 大小：' + input.value.length.toLocaleString() + ' 字符';
+    // Auto-format on valid
+    format();
+  } catch (e) {
+    showError(e.message);
+    footer.innerHTML = '✗ ' + e.message;
+  }
+}
+
+function copyResult() {
+  // Get raw text from output div (strip HTML)
+  const tmp = document.createElement('div');
+  tmp.innerHTML = output.innerHTML;
+  const raw = tmp.textContent || '';
+  navigator.clipboard.writeText(raw).then(() => {
+    footer.innerHTML = '✓ 已复制到剪贴板';
+  }).catch(() => {
+    // Fallback
+    try {
+      const obj = JSON.parse(input.value);
+      const text = JSON.stringify(obj, null, 2);
+      navigator.clipboard.writeText(text).then(() => {
+        footer.innerHTML = '✓ 已复制到剪贴板';
+      });
+    } catch (e) {
+      showError('复制失败，请手动选择复制');
+    }
+  });
+}
+
+function downloadJSON() {
+  try {
+    const obj = JSON.parse(input.value);
+    const text = JSON.stringify(obj, null, 2);
+    const blob = new Blob([text], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'formatted.json';
+    a.click();
+    URL.revokeObjectURL(url);
+    footer.innerHTML = '✓ 已下载 formatted.json';
+  } catch (e) {
+    showError('请先输入有效 JSON');
+  }
+}
+
+function clearAll() {
+  input.value = '';
+  output.innerHTML = '';
+  updateInputCount();
+  document.getElementById('output-count').textContent = '0 字符';
+  footer.innerHTML = '已清空';
+  toast.classList.remove('show');
+}
+
+function loadSample() {
+  const sample = {
+    name: "张三",
+    age: 28,
+    email: "zhangsan@example.com",
+    married: false,
+    hobbies: ["编程", "健身", "阅读"],
+    address: {
+      province: "北京",
+      city: "海淀区",
+      zip: "100080"
+    },
+    scores: [95, 87, 92, 78, 88],
+    notes: null
+  };
+  input.value = JSON.stringify(sample);
+  updateInputCount();
+  format();
+}
+
+/* ---- Helpers ---- */
+function countKeys(obj) {
+  if (Array.isArray(obj)) return obj.length + ' 个元素（数组）';
+  if (typeof obj !== 'object' || obj === null) return '-';
+  function walk(o) {
+    let n = 0;
+    if (Array.isArray(o)) { o.forEach(v => { if (typeof v === 'object' && v !== null) n += walk(v); }); return n; }
+    if (typeof o === 'object' && o !== null) {
+      for (const k of Object.keys(o)) { n++; if (typeof o[k] === 'object' && o[k] !== null) n += walk(o[k]); }
+    }
+    return n;
+  }
+  return walk(obj).toLocaleString() + ' 个键';
+}
+
+/* ---- Keyboard shortcut ---- */
+document.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+    e.preventDefault();
+    format();
+  }
+  if ((e.ctrlKey || e.metaKey) && e.key === 's') {
+    e.preventDefault();
+    downloadJSON();
+  }
+});
+
+/* ---- Drag & drop file ---- */
+document.addEventListener('dragover', e => e.preventDefault());
+document.addEventListener('drop', e => {
+  e.preventDefault();
+  const file = e.dataTransfer.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    input.value = reader.result;
+    updateInputCount();
+    format();
+  };
+  reader.readAsText(file);
+});
+
+/* ---- Init ---- */
+updateInputCount();
+input.focus();
+</script>
+
+</body>
+</html>
